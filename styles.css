@@ -483,6 +483,168 @@ button {
   color: #2f5b8f;
 }
 
+.tx-icon.transfer {
+  background: #eef0f6;
+  color: #4b5688;
+}
+
+.tx-tag.wallet {
+  background: var(--surface-muted);
+  color: var(--ink-secondary);
+}
+
+/* Wallet Cards Grid (Beranda) */
+.wallet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.wallet-card {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 11px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.wallet-card:active {
+  background: #e8ece5;
+}
+
+.wallet-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wallet-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.wallet-dot.tunai {
+  background: #0f6b4e;
+}
+
+.wallet-dot.bank {
+  background: #2f5b8f;
+}
+
+.wallet-dot.ewallet {
+  background: #8a4fa3;
+}
+
+.wallet-dot.lainnya {
+  background: #6f7c76;
+}
+
+.wallet-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wallet-bal {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wallet-manage-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.wallet-manage-row:last-child {
+  border-bottom: none;
+}
+
+.wallet-manage-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.wallet-manage-text {
+  min-width: 0;
+}
+
+.wallet-manage-text strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wallet-manage-text span {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.inline-add-wallet {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.inline-add-wallet-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.chip-sub {
+  font-size: 11px;
+  font-weight: 500;
+  opacity: 0.8;
+  margin-left: 4px;
+}
+
+.filter-select-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.filter-select-row label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.select-sm {
+  min-height: 36px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
 .tx-body {
   min-width: 0;
   flex: 1;
@@ -548,6 +710,10 @@ button {
   color: #2f5b8f;
 }
 
+.tx-amount.transfer {
+  color: #4b5688;
+}
+
 .tx-date-mini {
   font-size: 11px;
   color: var(--ink-muted);
@@ -609,6 +775,15 @@ button {
 
 .seg-btn.active.bayar_utang {
   color: #2f5b8f;
+}
+
+.seg-btn.active.transfer {
+  color: #4b5688;
+}
+
+.segmented.compact .seg-btn {
+  font-size: 12px;
+  padding: 6px 4px;
 }
 
 /* Period Navigator */

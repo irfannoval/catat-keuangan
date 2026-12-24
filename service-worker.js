@@ -1,4 +1,4 @@
-const CACHE_NAME = 'catat-keuangan-v1';
+const CACHE_NAME = 'catat-keuangan-v2';
 
 const APP_ASSETS = [
   './',

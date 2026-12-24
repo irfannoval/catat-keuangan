@@ -1,7 +1,14 @@
-import { createDefaultPengaturan, SEED_KATEGORI } from './domain.js';
+import { toLocalIsoString } from './date.js';
+import {
+  createDefaultPengaturan,
+  isNonNegInteger,
+  SEED_DOMPET,
+  SEED_KATEGORI,
+  usesWallet
+} from './domain.js';
 
 const DB_NAME = 'catat_keuangan_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise = null;
 
@@ -43,6 +50,10 @@ export function openDb() {
       if (!db.objectStoreNames.contains('pengaturan')) {
         db.createObjectStore('pengaturan', { keyPath: 'id' });
       }
+
+      if (!db.objectStoreNames.contains('dompet')) {
+        db.createObjectStore('dompet', { keyPath: 'id' });
+      }
     };
 
     req.onsuccess = () => {
@@ -65,9 +76,11 @@ export function openDb() {
 
 export async function initDbAndSeed() {
   const db = await openDb();
-  const tx = db.transaction(['kategori', 'pengaturan'], 'readwrite');
+  const tx = db.transaction(['dompet', 'kategori', 'pengaturan', 'transaksi'], 'readwrite');
+  const domStore = tx.objectStore('dompet');
   const katStore = tx.objectStore('kategori');
   const pengStore = tx.objectStore('pengaturan');
+  const txStore = tx.objectStore('transaksi');
 
   const existingKatCount = await reqToPromise(katStore.count());
   if (existingKatCount === 0) {
@@ -76,7 +89,49 @@ export async function initDbAndSeed() {
     }
   }
 
-  const existingPeng = await reqToPromise(pengStore.get('utama'));
+  let existingPeng = await reqToPromise(pengStore.get('utama'));
+  const existingDomCount = await reqToPromise(domStore.count());
+
+  if (existingDomCount === 0) {
+    // Migrasi aman dari skema v1: saldo_awal lama dipindahkan ke dom_tunai
+    const legacySaldoAwal =
+      existingPeng && isNonNegInteger(existingPeng.saldo_awal)
+        ? existingPeng.saldo_awal
+        : 0;
+
+    for (const d of SEED_DOMPET) {
+      domStore.put({
+        ...d,
+        saldo_awal: d.id === 'dom_tunai' ? legacySaldoAwal : d.saldo_awal
+      });
+    }
+
+    // Petakan transaksi v1 yang belum punya id_dompet
+    const allTx = await reqToPromise(txStore.getAll());
+    for (const item of allTx) {
+      if (item.id_dompet === undefined) {
+        const needsWallet = usesWallet(item.jenis, item.metode);
+        txStore.put({
+          ...item,
+          id_dompet: needsWallet ? 'dom_tunai' : null,
+          id_dompet_tujuan: null
+        });
+      }
+    }
+
+    if (existingPeng) {
+      const migratedPeng = {
+        id: 'utama',
+        saldo_awal_diset: Boolean(existingPeng.saldo_awal_diset),
+        terakhir_ekspor: existingPeng.terakhir_ekspor || null,
+        dompet_terakhir: existingPeng.dompet_terakhir || 'dom_tunai',
+        updated_at: toLocalIsoString()
+      };
+      pengStore.put(migratedPeng);
+      existingPeng = migratedPeng;
+    }
+  }
+
   if (!existingPeng) {
     pengStore.put(createDefaultPengaturan());
   }
@@ -87,13 +142,19 @@ export async function initDbAndSeed() {
 
 export async function loadAllData() {
   const db = await openDb();
-  const tx = db.transaction(['pengaturan', 'kategori', 'transaksi'], 'readonly');
-  const [pengaturan, kategori, transaksi] = await Promise.all([
+  const tx = db.transaction(['pengaturan', 'dompet', 'kategori', 'transaksi'], 'readonly');
+  const [pengaturan, dompet, kategori, transaksi] = await Promise.all([
     reqToPromise(tx.objectStore('pengaturan').get('utama')),
+    reqToPromise(tx.objectStore('dompet').getAll()),
     reqToPromise(tx.objectStore('kategori').getAll()),
     reqToPromise(tx.objectStore('transaksi').getAll())
   ]);
   await txDone(tx);
+
+  dompet.sort((a, b) => {
+    if ((a.urutan ?? 0) !== (b.urutan ?? 0)) return (a.urutan ?? 0) - (b.urutan ?? 0);
+    return a.nama.localeCompare(b.nama, 'id');
+  });
 
   kategori.sort((a, b) => {
     if (a.jenis !== b.jenis) return a.jenis.localeCompare(b.jenis);
@@ -103,6 +164,7 @@ export async function loadAllData() {
 
   return {
     pengaturan: pengaturan || createDefaultPengaturan(),
+    dompet,
     kategori,
     transaksi
   };
@@ -122,6 +184,24 @@ export async function deleteTransaksi(id) {
   await txDone(tx);
 }
 
+export async function saveDompet(record) {
+  const db = await openDb();
+  const tx = db.transaction('dompet', 'readwrite');
+  tx.objectStore('dompet').put(record);
+  await txDone(tx);
+}
+
+export async function saveMultipleDompetAndPengaturan(dompetList, pengaturan) {
+  const db = await openDb();
+  const tx = db.transaction(['dompet', 'pengaturan'], 'readwrite');
+  const domStore = tx.objectStore('dompet');
+  for (const d of dompetList) {
+    domStore.put(d);
+  }
+  tx.objectStore('pengaturan').put(pengaturan);
+  await txDone(tx);
+}
+
 export async function saveKategori(record) {
   const db = await openDb();
   const tx = db.transaction('kategori', 'readwrite');
@@ -138,21 +218,25 @@ export async function savePengaturan(record) {
 
 /**
  * Penggantian seluruh data secara atomik dalam satu transaksi IndexedDB.
- * Jika terjadi error, seluruh perubahan otomatis di-abort.
  */
-export async function replaceAllData({ pengaturan, kategori, transaksi }) {
+export async function replaceAllData({ pengaturan, dompet, kategori, transaksi }) {
   const db = await openDb();
-  const tx = db.transaction(['pengaturan', 'kategori', 'transaksi'], 'readwrite');
+  const tx = db.transaction(['pengaturan', 'dompet', 'kategori', 'transaksi'], 'readwrite');
 
   const pengStore = tx.objectStore('pengaturan');
+  const domStore = tx.objectStore('dompet');
   const katStore = tx.objectStore('kategori');
   const txStore = tx.objectStore('transaksi');
 
   pengStore.clear();
+  domStore.clear();
   katStore.clear();
   txStore.clear();
 
   pengStore.put(pengaturan);
+  for (const d of dompet) {
+    domStore.put(d);
+  }
   for (const k of kategori) {
     katStore.put(k);
   }

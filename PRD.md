@@ -2,7 +2,7 @@
 
 **Penulis:** Irfan Noval Ibnu Putra  
 **Tanggal:** 24 Desember 2026  
-**Versi:** Draf v2 (Penyempurnaan aturan data, rumus, validasi & edge case)
+**Versi:** Draf v3 (Penambahan Multi Sumber Dana / Dompet & Pindah Saldo)
 
 ---
 
@@ -26,18 +26,19 @@ Satu pengguna (pemilik aplikasi). Tidak memerlukan login atau akun.
 ## 3. Ruang Lingkup Versi 1
 
 **Masuk v1:**
-- Pengisian dan perubahan saldo awal.
-- Catat, ubah, dan hapus transaksi (`pemasukan`, `pengeluaran`, `pinjaman`, `bayar_utang`).
+- Pengisian dan perubahan saldo awal **per sumber dana** (`Tunai (Cash)`, `Rekening Bank`, `E-Wallet`, atau kustom).
+- Catat, ubah, dan hapus transaksi (`pemasukan`, `pengeluaran`, `pinjaman`, `bayar_utang`, `transfer`).
+- Pindah saldo antar sumber dana (misal tarik tunai Bank → Cash, top-up E-Wallet) tanpa masuk rekap pemasukan/pengeluaran.
+- Pengelolaan sumber dana (tambah, ubah nama/tipe/saldo awal, arsip/aktifkan ulang) & filter rekap per sumber dana.
 - Pengelolaan utang (belanja pakai utang, pinjam uang, bunga/admin/denda, bayar utang, dan label `pihak` opsional).
 - Kategori awal bawaan + tambah dan arsip (nonaktifkan) kategori.
 - Rekap mingguan (Senin–Minggu) dan bulanan.
-- Ekspor dan impor data JSON dengan validasi penuh + pengingat backup mingguan.
+- Ekspor dan impor data JSON (mendukung `schema_version: 2` dan migrasi otomatis dari `schema_version: 1`).
 - Berjalan offline penuh sebagai PWA.
 
 **Tidak masuk v1 (ditunda ke v2+):**
 - Sinkronisasi antar perangkat / backend.
 - Koneksi otomatis ke bank atau e-wallet.
-- Multi dompet (pemisahan cash, bank, e-wallet).
 - Anggaran (budget) per kategori.
 - Cicilan dengan jadwal otomatis dan pengingat jatuh tempo (push notification).
 
@@ -291,7 +292,21 @@ Nama file ekspor: `catat-keuangan-YYYY-MM-DD.json`.
 
 ---
 
-## 14. Tahapan Pengerjaan
+### 4.4 Tabel `dompet` (Sumber Dana)
+
+| Field | Tipe | Wajib | Aturan |
+| --- | --- | --- | --- |
+| `id` | `string` | Ya | Unik (`dom_tunai`, `dom_bank`, `dom_ewallet` untuk seed awal, UUID untuk dompet baru) |
+| `nama` | `string` | Ya | Di-*trim*, 1–30 karakter, unik (case-insensitive) di antara dompet aktif |
+| `tipe` | `'tunai' \| 'bank' \| 'ewallet' \| 'lainnya'` | Ya | Label/penanda warna |
+| `saldo_awal` | `integer` | Ya | Bilangan bulat `>= 0` (saldo awal per sumber dana) |
+| `aktif` | `boolean` | Ya | Default `true`. Hanya bisa diarsipkan jika saldo dompet `= 0` dan masih ada dompet aktif lain |
+| `urutan` | `integer` | Ya | Urutan tampil |
+| `bawaan` | `boolean` | Ya | `true` untuk seed awal |
+
+> **Perubahan skema `transaksi` v2:** ditambahkan `id_dompet` (wajib untuk `pemasukan`, `pengeluaran` metode `tunai`, `pinjaman`, `bayar_utang`, dan `transfer`; `null` untuk `pengeluaran` metode `utang`) dan `id_dompet_tujuan` (wajib berbeda dari `id_dompet` khusus `transfer`; `null` untuk jenis lain). `saldo_dompet(W)` dihitung terpisah untuk setiap dompet agar tidak ada satu pun sumber dana yang bernilai minus.
+
+### 14. Tahapan Pengerjaan
 
 1. **Struktur proyek & sketsa UI** (layout mobile-first, navigasi bawah: Beranda, Rekap, Pengaturan + tombol `+`).
 2. **Lapisan data & domain logic** (IndexedDB, seed kategori, fungsi rumus saldo/utang, validator invariant, helper tanggal lokal `YYYY-MM-DD`, unit-check logika).
